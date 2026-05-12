@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#111">
+  <title>Tracker</title>
+  <link rel="manifest" href="manifest.json">
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font: 14px/1.5 monospace;
+      background: #111;
+      color: #ddd;
+      padding: 32px 16px;
+      max-width: 480px;
+      margin: auto;
+    }
+
+    h1 { font-size: 13px; color: #555; font-weight: normal; margin-bottom: 24px; letter-spacing: 2px; }
+
+    #add-row {
+      display: flex;
+      gap: 6px;
+      margin-bottom: 32px;
+      flex-wrap: wrap;
+    }
+
+    input {
+      font: inherit;
+      background: transparent;
+      border: 1px solid #333;
+      color: #ddd;
+      padding: 10px 12px;
+      border-radius: 2px;
+      min-width: 0;
+    }
+    input:focus { outline: none; border-color: #e8c547; }
+    #input-name { flex: 3; }
+    #input-goal { flex: 1; min-width: 64px; }
+
+    button {
+      font: inherit;
+      padding: 10px 14px;
+      border: 1px solid #333;
+      border-radius: 2px;
+      background: transparent;
+      color: #888;
+      cursor: pointer;
+    }
+    button:active { opacity: 0.6; }
+
+    .btn-add { background: #e8c547; color: #111; border-color: #e8c547; font-weight: bold; }
+
+    #list { display: flex; flex-direction: column; gap: 2px; }
+
+    .card {
+      border: 1px solid #222;
+      border-radius: 2px;
+      padding: 12px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .card.done { border-color: #2a4a2a; }
+
+    .card-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .card-info { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+    .count { font-size: 32px; font-weight: bold; line-height: 1; }
+    .card.done .count { color: #6bcb77; }
+    .goal-label { color: #555; }
+    .name { color: #888; }
+
+    .card-btns { display: flex; gap: 6px; flex-shrink: 0; }
+
+    .btn-log { background: #e8c547; color: #111; border-color: #e8c547; font-weight: bold; }
+    .btn-log:disabled { background: transparent; color: #444; border-color: #222; cursor: default; }
+
+    progress {
+      width: 100%;
+      height: 2px;
+      appearance: none;
+      border: none;
+      background: #222;
+      border-radius: 1px;
+    }
+    progress::-webkit-progress-bar { background: #222; border-radius: 1px; }
+    progress::-webkit-progress-value { background: #e8c547; border-radius: 1px; }
+    progress::-moz-progress-bar { background: #e8c547; border-radius: 1px; }
+    .done progress::-webkit-progress-value { background: #6bcb77; }
+    .done progress::-moz-progress-bar { background: #6bcb77; }
+
+    #empty { color: #444; text-align: center; padding: 48px 0; }
+  </style>
+</head>
+<body>
+  <h1>FREQUENCY TRACKER</h1>
+
+  <div id="add-row">
+    <input id="input-name" placeholder="name" type="text">
+    <input id="input-goal" placeholder="goal?" type="number" min="1">
+    <button class="btn-add" onclick="addTracker()">add</button>
+  </div>
+
+  <div id="list"></div>
+  <div id="empty">nothing here yet</div>
+
+  <script>
+    const KEY = "trackers-v1";
+    let trackers = JSON.parse(localStorage.getItem(KEY) || "[]");
+
+    function save() { localStorage.setItem(KEY, JSON.stringify(trackers)); }
+
+    function addTracker() {
+      const name = document.getElementById("input-name").value.trim();
+      const goal = parseInt(document.getElementById("input-goal").value) || 0;
+      if (!name) return;
+      trackers.push({ id: Date.now(), name, goal, count: 0 });
+      save(); render();
+      document.getElementById("input-name").value = "";
+      document.getElementById("input-goal").value = "";
+    }
+
+    function logOne(id) {
+      const t = trackers.find(x => x.id === id);
+      if (t && !(t.goal > 0 && t.count >= t.goal)) { t.count++; save(); render(); }
+    }
+
+    function resetOne(id) {
+      const t = trackers.find(x => x.id === id);
+      if (t) { t.count = 0; save(); render(); }
+    }
+
+    function removeOne(id) {
+      trackers = trackers.filter(x => x.id !== id);
+      save(); render();
+    }
+
+    function render() {
+      const list = document.getElementById("list");
+      const empty = document.getElementById("empty");
+      empty.style.display = trackers.length ? "none" : "block";
+      list.innerHTML = trackers.map(t => {
+        const done = t.goal > 0 && t.count >= t.goal;
+        const pct = t.goal > 0 ? Math.min(1, t.count / t.goal) : null;
+        return `
+          <div class="card${done ? " done" : ""}">
+            <div class="card-row">
+              <div class="card-info">
+                <span class="count">${t.count}</span>
+                ${t.goal ? `<span class="goal-label">/ ${t.goal}</span>` : ""}
+                <span class="name">${t.name}</span>
+              </div>
+              <div class="card-btns">
+                <button class="btn-log" onclick="logOne(${t.id})" ${done ? "disabled" : ""}>
+                  ${done ? "done" : "+1"}
+                </button>
+                <button onclick="resetOne(${t.id})">↺</button>
+                <button onclick="removeOne(${t.id})">×</button>
+              </div>
+            </div>
+            ${pct !== null ? `<progress value="${pct}" max="1"></progress>` : ""}
+          </div>`;
+      }).join("");
+    }
+
+    // Enter key on inputs
+    ["input-name", "input-goal"].forEach(id =>
+      document.getElementById(id).addEventListener("keydown", e => e.key === "Enter" && addTracker())
+    );
+
+    // Service worker
+    if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");
+
+    render();
+  </script>
+</body>
+</html>
